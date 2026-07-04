@@ -4,9 +4,86 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Blockout3D</title>
+    <style>
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #0b0f14;
+        color: #e5e9f0;
+        font-family: system-ui, sans-serif;
+      }
+      #app {
+        position: relative;
+        width: 100%;
+        height: 100vh;
+        overflow: hidden;
+      }
+      #render-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #debug-panel {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 280px;
+        max-height: 100vh;
+        overflow-y: auto;
+        background: rgba(10, 14, 20, 0.85);
+        padding: 12px;
+        box-sizing: border-box;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      #debug-panel h2 {
+        font-size: 14px;
+        margin: 12px 0 4px;
+        border-bottom: 1px solid #33404f;
+      }
+      #debug-panel h2:first-child { margin-top: 0; }
+      #debug-panel .row {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+      }
+      #debug-panel button {
+        background: #223047;
+        color: #e5e9f0;
+        border: 1px solid #3a4a63;
+        border-radius: 4px;
+        padding: 4px 8px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      #debug-panel button:hover { background: #2c3d5a; }
+      #debug-panel select {
+        background: #223047;
+        color: #e5e9f0;
+        border: 1px solid #3a4a63;
+        border-radius: 4px;
+        padding: 3px;
+      }
+      #debug-state {
+        white-space: pre-wrap;
+        font-family: monospace;
+        font-size: 11px;
+        background: #10151d;
+        padding: 6px;
+        border-radius: 4px;
+      }
+      #axis-legend {
+        font-size: 11px;
+        color: #a0aec0;
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <canvas id="render-canvas"></canvas>
+      <div id="debug-panel"></div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
