@@ -1,20 +1,21 @@
 import * as THREE from 'three';
-import { Grid } from './core/grid';
-import { ActivePiece, Axis, FLAT_PIECES, PieceKind, SOLID_PIECES, computeSpawnOrigin, createActivePiece } from './core/piece';
-import { lockPiece, tryMove, tryRotate } from './core/rules';
+import { SOFT_DROP_MULTIPLIER } from './core/config';
+import { GameState, applyCommand, createInitialState, spawnPiece, tick } from './core/game';
+import { Axis } from './core/piece';
 import { createBlockLayers, updateBlockLayers } from './render/blocks';
 import { updatePieceMeshes } from './render/piece';
-import { addLights, createCamera, createDebugAxes, createScene } from './render/scene';
+import { addLights, createCamera, createScene } from './render/scene';
 import { createWell } from './render/well';
 
-// 2단계(렌더링): core 상태를 화면에 그리기만 한다. 낙하 타이머/키보드 입력/점수 UI는 3단계에서 구현한다.
-// 아래 디버그 패널은 core 상태를 수동으로 바꿔가며 렌더링이 정확한지 검증하기 위한 개발용 도구다.
+// 3단계(게임 루프): 키보드로 데스크톱에서 1게임을 완주할 수 있게 한다 (PRD 4.1).
 
 const canvasEl = document.querySelector<HTMLCanvasElement>('#render-canvas');
-const panelEl = document.querySelector<HTMLDivElement>('#debug-panel');
-if (!canvasEl || !panelEl) throw new Error('필수 DOM 요소를 찾을 수 없습니다.');
+const hudEl = document.querySelector<HTMLDivElement>('#hud');
+const overlayEl = document.querySelector<HTMLDivElement>('#overlay');
+if (!canvasEl || !hudEl || !overlayEl) throw new Error('필수 DOM 요소를 찾을 수 없습니다.');
 const canvas: HTMLCanvasElement = canvasEl;
-const panel: HTMLDivElement = panelEl;
+const hud: HTMLDivElement = hudEl;
+const overlay: HTMLDivElement = overlayEl;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -22,7 +23,6 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const scene = createScene();
 addLights(scene);
 scene.add(createWell());
-scene.add(createDebugAxes());
 
 const blockLayers = createBlockLayers();
 scene.add(blockLayers.group);
@@ -44,131 +44,114 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-// --- 디버그 상태 (게임 루프가 아님 — 3단계에서 core/game.ts 상태 머신으로 대체됨) ---
-let grid = new Grid();
-let currentPiece: ActivePiece | null = null;
+// --- 게임 상태 ---
+function newGame(): GameState {
+  return spawnPiece(createInitialState('FLAT', Date.now()));
+}
 
-const stateReadout = document.createElement('pre');
-stateReadout.id = 'debug-state';
+let state: GameState = newGame();
+let paused = false;
+let softDropHeld = false;
 
 function refreshVisuals(): void {
-  updateBlockLayers(blockLayers, grid);
-  updatePieceMeshes(currentPieceGroup, ghostGroup, grid, currentPiece);
-  stateReadout.textContent = currentPiece
-    ? `kind=${currentPiece.kind}\norigin=[${currentPiece.origin.join(', ')}]\ncells=${JSON.stringify(currentPiece.cells)}`
-    : '(스폰된 조각 없음)';
+  updateBlockLayers(blockLayers, state.grid);
+  updatePieceMeshes(currentPieceGroup, ghostGroup, state.grid, state.current);
+
+  hud.textContent = `점수: ${state.score}\n레벨: ${state.level}\n라인: ${state.linesCleared}\n다음: ${state.next}`;
+
+  if (state.phase === 'GAME_OVER') {
+    overlay.innerHTML = `게임 오버<div class="sub">점수: ${state.score} — Enter로 재시작</div>`;
+    overlay.classList.add('visible');
+  } else if (paused) {
+    overlay.innerHTML = `일시정지<div class="sub">P를 눌러 계속</div>`;
+    overlay.classList.add('visible');
+  } else {
+    overlay.classList.remove('visible');
+  }
 }
 
-function spawnPiece(kind: PieceKind): void {
-  currentPiece = createActivePiece(kind, computeSpawnOrigin(kind));
-  refreshVisuals();
-}
+// --- 키보드 입력 (PRD 4.1) ---
+const ROTATE_KEYS: Record<string, { axis: Axis; direction: 1 | -1 }> = {
+  q: { axis: 'X', direction: 1 },
+  a: { axis: 'X', direction: -1 },
+  w: { axis: 'Y', direction: 1 },
+  s: { axis: 'Y', direction: -1 },
+  e: { axis: 'Z', direction: 1 },
+  d: { axis: 'Z', direction: -1 },
+};
 
-function movePiece(dx: number, dy: number, dz: number): void {
-  if (!currentPiece) return;
-  const moved = tryMove(grid, currentPiece, dx, dy, dz);
-  if (moved) currentPiece = moved;
-  refreshVisuals();
-}
+const GAME_KEYS = new Set([
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+  ' ', 'Shift', 'p', 'P', 'Enter',
+  'q', 'w', 'e', 'a', 's', 'd', 'Q', 'W', 'E', 'A', 'S', 'D',
+]);
 
-function rotatePiece(axis: Axis, direction: 1 | -1): void {
-  if (!currentPiece) return;
-  const rotated = tryRotate(grid, currentPiece, axis, direction);
-  if (rotated) currentPiece = rotated;
-  refreshVisuals();
-}
+window.addEventListener('keydown', (event) => {
+  if (GAME_KEYS.has(event.key)) event.preventDefault();
 
-function lockCurrentPiece(): void {
-  if (!currentPiece) return;
-  lockPiece(grid, currentPiece);
-  currentPiece = null;
-  refreshVisuals();
-}
+  if (state.phase === 'GAME_OVER') {
+    if (event.key === 'Enter') {
+      state = newGame();
+      paused = false;
+      refreshVisuals();
+    }
+    return;
+  }
 
-function fillRandomTestBlocks(): void {
-  grid = new Grid();
-  for (let z = 0; z < grid.height; z++) {
-    for (let y = 0; y < grid.depth; y++) {
-      for (let x = 0; x < grid.width; x++) {
-        if (Math.random() < 0.3) grid.set(x, y, z, 1 + Math.floor(Math.random() * 9));
-      }
+  if (event.key === 'p' || event.key === 'P') {
+    paused = !paused;
+    refreshVisuals();
+    return;
+  }
+
+  if (paused) return;
+
+  switch (event.key) {
+    case 'ArrowLeft':
+      state = applyCommand(state, { type: 'MOVE', dx: -1, dy: 0 });
+      break;
+    case 'ArrowRight':
+      state = applyCommand(state, { type: 'MOVE', dx: 1, dy: 0 });
+      break;
+    case 'ArrowUp':
+      state = applyCommand(state, { type: 'MOVE', dx: 0, dy: -1 });
+      break;
+    case 'ArrowDown':
+      state = applyCommand(state, { type: 'MOVE', dx: 0, dy: 1 });
+      break;
+    case ' ':
+      state = applyCommand(state, { type: 'HARD_DROP' });
+      break;
+    case 'Shift':
+      softDropHeld = true;
+      break;
+    default: {
+      const rotation = ROTATE_KEYS[event.key.toLowerCase()];
+      if (rotation) state = applyCommand(state, { type: 'ROTATE', axis: rotation.axis, direction: rotation.direction });
     }
   }
   refreshVisuals();
-}
+});
 
-function clearGrid(): void {
-  grid = new Grid();
-  refreshVisuals();
-}
+window.addEventListener('keyup', (event) => {
+  if (event.key === 'Shift') softDropHeld = false;
+});
 
-// --- 디버그 패널 DOM 구성 ---
-function addSection(title: string): HTMLDivElement {
-  const heading = document.createElement('h2');
-  heading.textContent = title;
-  panel.appendChild(heading);
-  const row = document.createElement('div');
-  row.className = 'row';
-  panel.appendChild(row);
-  return row;
-}
+// --- 게임 루프 ---
+let lastTimeMs = performance.now();
 
-function addButton(row: HTMLDivElement, label: string, onClick: () => void): void {
-  const button = document.createElement('button');
-  button.textContent = label;
-  button.addEventListener('click', onClick);
-  row.appendChild(button);
-}
-
-const spawnRow = addSection('조각 스폰');
-const kindSelect = document.createElement('select');
-for (const def of [...FLAT_PIECES, ...SOLID_PIECES]) {
-  const option = document.createElement('option');
-  option.value = def.kind;
-  option.textContent = def.kind;
-  kindSelect.appendChild(option);
-}
-spawnRow.appendChild(kindSelect);
-addButton(spawnRow, '스폰', () => spawnPiece(kindSelect.value as PieceKind));
-
-const moveRow = addSection('이동');
-addButton(moveRow, '-X', () => movePiece(-1, 0, 0));
-addButton(moveRow, '+X', () => movePiece(1, 0, 0));
-addButton(moveRow, '-Y', () => movePiece(0, -1, 0));
-addButton(moveRow, '+Y', () => movePiece(0, 1, 0));
-addButton(moveRow, '-Z(낙하)', () => movePiece(0, 0, -1));
-addButton(moveRow, '+Z', () => movePiece(0, 0, 1));
-
-const rotateRow = addSection('회전');
-addButton(rotateRow, 'X', () => rotatePiece('X', 1));
-addButton(rotateRow, 'Y', () => rotatePiece('Y', 1));
-addButton(rotateRow, 'Z', () => rotatePiece('Z', 1));
-addButton(rotateRow, "X'", () => rotatePiece('X', -1));
-addButton(rotateRow, "Y'", () => rotatePiece('Y', -1));
-addButton(rotateRow, "Z'", () => rotatePiece('Z', -1));
-
-const gridRow = addSection('그리드 테스트');
-addButton(gridRow, '현재 조각 고정', lockCurrentPiece);
-addButton(gridRow, '랜덤 블록 채우기', fillRandomTestBlocks);
-addButton(gridRow, '그리드 초기화', clearGrid);
-
-const legendHeading = document.createElement('h2');
-legendHeading.textContent = '축 범례';
-panel.appendChild(legendHeading);
-const legend = document.createElement('div');
-legend.id = 'axis-legend';
-legend.textContent =
-  '빨강=X(가로) / 초록=Three.js Y = game z(낙하축, 위로 갈수록 +) / 파랑=Three.js Z = game y(세로)';
-panel.appendChild(legend);
-
-const stateHeading = document.createElement('h2');
-stateHeading.textContent = '현재 조각 상태';
-panel.appendChild(stateHeading);
-panel.appendChild(stateReadout);
-
-function animate(): void {
+function animate(nowMs: number): void {
   requestAnimationFrame(animate);
+  const elapsedMs = nowMs - lastTimeMs;
+  lastTimeMs = nowMs;
+
+  if (!paused && state.phase === 'PLAYING') {
+    const effectiveElapsedMs = softDropHeld ? elapsedMs * SOFT_DROP_MULTIPLIER : elapsedMs;
+    state = tick(state, effectiveElapsedMs);
+    refreshVisuals();
+  }
+
   renderer.render(scene, camera);
 }
-animate();
+requestAnimationFrame(animate);
 refreshVisuals();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HARD_DROP_SCORE_PER_CELL, INITIAL_DROP_INTERVAL_MS, WELL_H } from './config';
+import { HARD_DROP_SCORE_PER_CELL, INITIAL_DROP_INTERVAL_MS, LOCK_DELAY_MS, WELL_H } from './config';
 import { applyCommand, createInitialState, spawnPiece, tick } from './game';
 import { computeSpawnOrigin } from './piece';
 
@@ -53,6 +53,24 @@ describe('tick', () => {
 
     expect(afterTick.current?.origin[2]).toBe(originZ);
     expect(afterTick.dropAccumulatorMs).toBe(INITIAL_DROP_INTERVAL_MS - 1);
+  });
+
+  it('바닥에 닿아도 즉시 고정하지 않고 LOCK_DELAY_MS 동안 유예한다', () => {
+    const spawned = spawnPiece(createInitialState('FLAT', 1));
+    const startZ = spawned.current!.origin[2];
+
+    // 빈 우물이므로 startZ번 낙하하면 정확히 바닥(z=0)에 닿아 접지 상태가 된다.
+    const grounded = tick(spawned, startZ * INITIAL_DROP_INTERVAL_MS);
+    expect(grounded.current?.origin[2]).toBe(0);
+    expect(grounded.phase).toBe('PLAYING'); // 아직 고정되지 않음
+
+    const stillWaiting = tick(grounded, LOCK_DELAY_MS - 1);
+    expect(stillWaiting.current?.origin[2]).toBe(0);
+    expect(stillWaiting.phase).toBe('PLAYING');
+
+    const locked = tick(stillWaiting, 1);
+    // 락 딜레이가 소진되면 고정되고 다음 조각이 스폰되어 origin이 다시 스폰 위치로 돌아간다.
+    expect(locked.current?.origin[2]).toBe(startZ);
   });
 });
 

@@ -23,58 +23,46 @@
         width: 100%;
         height: 100%;
       }
-      #debug-panel {
+      #hud {
         position: absolute;
-        top: 0;
-        left: 0;
-        width: 280px;
-        max-height: 100vh;
-        overflow-y: auto;
-        background: rgba(10, 14, 20, 0.85);
-        padding: 12px;
-        box-sizing: border-box;
-        font-size: 13px;
-        line-height: 1.5;
-      }
-      #debug-panel h2 {
+        top: 12px;
+        left: 12px;
+        background: rgba(10, 14, 20, 0.75);
+        padding: 10px 14px;
+        border-radius: 6px;
         font-size: 14px;
-        margin: 12px 0 4px;
-        border-bottom: 1px solid #33404f;
+        line-height: 1.6;
+        white-space: pre;
+        pointer-events: none;
       }
-      #debug-panel h2:first-child { margin-top: 0; }
-      #debug-panel .row {
-        display: flex;
-        gap: 4px;
-        flex-wrap: wrap;
-        margin-bottom: 6px;
-      }
-      #debug-panel button {
-        background: #223047;
-        color: #e5e9f0;
-        border: 1px solid #3a4a63;
-        border-radius: 4px;
-        padding: 4px 8px;
-        cursor: pointer;
+      #controls-help {
+        position: absolute;
+        bottom: 12px;
+        left: 12px;
+        background: rgba(10, 14, 20, 0.6);
+        padding: 8px 12px;
+        border-radius: 6px;
         font-size: 12px;
+        color: #a0aec0;
+        line-height: 1.6;
+        white-space: pre;
+        pointer-events: none;
       }
-      #debug-panel button:hover { background: #2c3d5a; }
-      #debug-panel select {
-        background: #223047;
-        color: #e5e9f0;
-        border: 1px solid #3a4a63;
-        border-radius: 4px;
-        padding: 3px;
+      #overlay {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 8px;
+        background: rgba(5, 7, 10, 0.7);
+        font-size: 22px;
+        text-align: center;
       }
-      #debug-state {
-        white-space: pre-wrap;
-        font-family: monospace;
-        font-size: 11px;
-        background: #10151d;
-        padding: 6px;
-        border-radius: 4px;
-      }
-      #axis-legend {
-        font-size: 11px;
+      #overlay.visible { display: flex; }
+      #overlay .sub {
+        font-size: 14px;
         color: #a0aec0;
       }
     </style>
@@ -82,7 +70,9 @@
   <body>
     <div id="app">
       <canvas id="render-canvas"></canvas>
-      <div id="debug-panel"></div>
+      <div id="hud"></div>
+      <div id="controls-help">방향키: 이동 / Q,W,E: X,Y,Z축 회전 (A,S,D: 역방향) / Space: 하드 드롭 / Shift: 소프트 드롭 / P: 일시정지</div>
+      <div id="overlay"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

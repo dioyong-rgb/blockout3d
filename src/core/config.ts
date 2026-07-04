@@ -25,3 +25,7 @@ export const HARD_DROP_SCORE_PER_CELL = 2;
 
 // 락 딜레이 — 근거 없는 초기 제안값, 튜닝 대상 (3단계에서 실제 사용).
 export const LOCK_DELAY_MS = 500;
+
+// 소프트 드롭 가속 배율 — 근거 없는 초기 제안값, 튜닝 대상.
+// 입력 계층(main.ts)에서 tick()에 전달할 경과 시간에 곱해 낙하를 가속하는 데 쓰인다.
+export const SOFT_DROP_MULTIPLIER = 8;

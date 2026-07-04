@@ -3,16 +3,17 @@ import {
   HARD_DROP_SCORE_PER_CELL,
   INITIAL_DROP_INTERVAL_MS,
   LINES_PER_LEVEL,
+  LOCK_DELAY_MS,
   MIN_DROP_INTERVAL_MS,
   PieceSet,
   SCORE_PER_LAYER_CLEAR,
 } from './config';
 import { Grid } from './grid';
 import { ActivePiece, Axis, FLAT_PIECES, PieceKind, SOLID_PIECES, computeSpawnOrigin, createActivePiece } from './piece';
-import { clearFullLayers, hardDrop, hardDropDistance, hasCollision, lockPiece, tryMove, tryRotate } from './rules';
+import { clearFullLayers, hardDrop, hardDropDistance, hasCollision, isGrounded, lockPiece, tryMove, tryRotate } from './rules';
 
 export type GamePhase = 'READY' | 'PLAYING' | 'GAME_OVER';
-// PAUSED는 입력 처리(3단계) 관심사이므로 1단계 GamePhase에는 포함하지 않는다.
+// PAUSED는 입력 처리(3단계) 관심사이므로 core 상태 머신에 넣지 않는다 — main.ts가 별도 플래그로 처리.
 
 export interface GameState {
   readonly phase: GamePhase;
@@ -24,6 +25,7 @@ export interface GameState {
   readonly level: number;
   readonly linesCleared: number;
   readonly dropAccumulatorMs: number;
+  readonly lockDelayAccumulatorMs: number;
   readonly rngState: number;
 }
 
@@ -67,6 +69,7 @@ export function createInitialState(pieceSet: PieceSet, seed: number): GameState 
     level: 1,
     linesCleared: 0,
     dropAccumulatorMs: 0,
+    lockDelayAccumulatorMs: 0,
     rngState: nextState,
   };
 }
@@ -99,6 +102,7 @@ function lockAndAdvance(state: GameState, piece: ActivePiece, dropDistance: numb
     linesCleared,
     level,
     dropAccumulatorMs: 0,
+    lockDelayAccumulatorMs: 0,
   });
 }
 
@@ -108,11 +112,12 @@ export function applyCommand(state: GameState, command: PlayerCommand): GameStat
   switch (command.type) {
     case 'MOVE': {
       const moved = tryMove(state.grid, state.current, command.dx, command.dy, 0);
-      return moved ? { ...state, current: moved } : state;
+      // 이동에 성공하면 락 딜레이를 리셋해 마지막 순간의 미세 조정을 허용한다 (PRD 2.4).
+      return moved ? { ...state, current: moved, lockDelayAccumulatorMs: 0 } : state;
     }
     case 'ROTATE': {
       const rotated = tryRotate(state.grid, state.current, command.axis, command.direction ?? 1);
-      return rotated ? { ...state, current: rotated } : state;
+      return rotated ? { ...state, current: rotated, lockDelayAccumulatorMs: 0 } : state;
     }
     case 'HARD_DROP': {
       const distance = hardDropDistance(state.grid, state.current);
@@ -122,21 +127,42 @@ export function applyCommand(state: GameState, command: PlayerCommand): GameStat
   }
 }
 
-/** 누적 타이머 기반 자동 낙하. elapsedMs만큼 시간이 흘렀을 때의 다음 상태를 계산한다. */
+/**
+ * 누적 타이머 기반 자동 낙하 + 락 딜레이. elapsedMs만큼 시간이 흘렀을 때의 다음 상태를 계산한다.
+ * 접지 상태(더 이상 못 내려감)가 되면 즉시 고정하지 않고 LOCK_DELAY_MS만큼 유예를 준다 (PRD 2.4).
+ */
 export function tick(state: GameState, elapsedMs: number): GameState {
   if (state.phase !== 'PLAYING' || !state.current) return state;
 
   let working = state;
-  let accumulator = state.dropAccumulatorMs + elapsedMs;
+  let remainingMs = elapsedMs;
 
   while (working.phase === 'PLAYING' && working.current) {
-    const interval = getDropIntervalForLevel(working.level);
-    if (accumulator < interval) break;
-    accumulator -= interval;
+    if (isGrounded(working.grid, working.current)) {
+      const lockDelayAccumulatorMs = working.lockDelayAccumulatorMs + remainingMs;
+      if (lockDelayAccumulatorMs < LOCK_DELAY_MS) {
+        return { ...working, lockDelayAccumulatorMs, dropAccumulatorMs: 0 };
+      }
+      // 유예 시간을 소진한 시점 이후 남는 시간은 다음 tick 호출로 넘기지 않고 버린다 (단순화, 튜닝 대상).
+      working = lockAndAdvance(working, working.current, 0);
+      remainingMs = 0;
+      continue;
+    }
 
+    const interval = getDropIntervalForLevel(working.level);
+    const dropAccumulatorMs = working.dropAccumulatorMs + remainingMs;
+    if (dropAccumulatorMs < interval) {
+      return { ...working, dropAccumulatorMs, lockDelayAccumulatorMs: 0 };
+    }
+
+    remainingMs = dropAccumulatorMs - interval;
     const moved = tryMove(working.grid, working.current, 0, 0, -1);
-    working = moved ? { ...working, current: moved } : lockAndAdvance(working, working.current, 0);
+    if (!moved) {
+      // isGrounded가 false였으므로 도달하지 않아야 하지만 방어적으로 종료.
+      return { ...working, dropAccumulatorMs: 0, lockDelayAccumulatorMs: 0 };
+    }
+    working = { ...working, current: moved, dropAccumulatorMs: 0 };
   }
 
-  return { ...working, dropAccumulatorMs: working.phase === 'PLAYING' ? accumulator : 0 };
+  return working;
 }
