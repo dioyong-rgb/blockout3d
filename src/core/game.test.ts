@@ -92,4 +92,12 @@ describe('applyCommand', () => {
     expect(dropped.phase).toBe('PLAYING');
     expect(dropped.current).not.toBeNull();
   });
+
+  it('조각이 고정될 때마다 piecesPlaced가 1씩 증가한다', () => {
+    const spawned = spawnPiece(createInitialState('FLAT', 1));
+    expect(spawned.piecesPlaced).toBe(0);
+
+    const dropped = applyCommand(spawned, { type: 'HARD_DROP' });
+    expect(dropped.piecesPlaced).toBe(1);
+  });
 });

@@ -21,9 +21,41 @@ export function tryMove(grid: Grid, piece: ActivePiece, dx: number, dy: number, 
   return hasCollision(grid, candidate) ? null : candidate;
 }
 
-/** 회전 결과가 충돌하면 회전을 취소한다 (킥 없음, PRD 2.3). */
+/**
+ * 회전 후 조각이 벽 밖으로 넘어갔을 때, 그만큼만 안쪽으로 밀어 넣는 최소 보정량을 계산한다.
+ * 기존에 쌓인 블록과의 충돌은 이 보정 대상이 아니다 — 벽/바닥/천장 범위 초과만 다룬다.
+ */
+function computeBoundsCorrection(grid: Grid, piece: ActivePiece): Vec3 {
+  const cells = getAbsoluteCells(piece);
+  const xs = cells.map(([x]) => x);
+  const ys = cells.map(([, y]) => y);
+  const zs = cells.map(([, , z]) => z);
+
+  function correctionFor(min: number, max: number, size: number): number {
+    if (min < 0) return -min;
+    if (max > size - 1) return size - 1 - max;
+    return 0;
+  }
+
+  return [
+    correctionFor(Math.min(...xs), Math.max(...xs), grid.width),
+    correctionFor(Math.min(...ys), Math.max(...ys), grid.depth),
+    correctionFor(Math.min(...zs), Math.max(...zs), grid.height),
+  ];
+}
+
+/**
+ * 회전 결과가 벽/바닥/천장 범위를 벗어나기만 했다면 그만큼만 안쪽으로 밀어 넣어 회전을 성공시킨다
+ * (사용자 요청에 의한 v1 규칙 변경 — PRD 2.3의 원래 "킥 없음" 방침에서 벽 보정만 예외로 허용).
+ * 보정 후에도 기존에 쌓인 블록과 충돌하면 그대로 취소한다 — 블록에 대한 킥은 여전히 없다.
+ */
 export function tryRotate(grid: Grid, piece: ActivePiece, axis: Axis, direction: 1 | -1 = 1): ActivePiece | null {
-  const candidate = rotatePiece(piece, axis, direction);
+  const rotated = rotatePiece(piece, axis, direction);
+  const [dx, dy, dz] = computeBoundsCorrection(grid, rotated);
+  const candidate: ActivePiece =
+    dx === 0 && dy === 0 && dz === 0
+      ? rotated
+      : { ...rotated, origin: [rotated.origin[0] + dx, rotated.origin[1] + dy, rotated.origin[2] + dz] };
   return hasCollision(grid, candidate) ? null : candidate;
 }
 

@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import type { Grid } from '../core/grid';
 import type { ActivePiece } from '../core/piece';
 import { getAbsoluteCells, hardDropDistance } from '../core/rules';
+import { colorForDepth } from './blocks';
 import { CELL_SIZE, gridToWorld } from './coords';
 
 const CUBE_INSET = 0.05;
-const CURRENT_PIECE_COLOR = 0xf5f5f5;
+const GHOST_COLOR = 0xf5f5f5;
 const GHOST_FILL_OPACITY = 0.35;
 const GHOST_EDGE_COLOR = 0xffffff;
 
@@ -23,14 +24,14 @@ function clearGroup(group: THREE.Group): void {
 
 function buildCubeGroup(
   cells: readonly (readonly [number, number, number])[],
-  material: THREE.Material,
+  materialForCell: (z: number) => THREE.Material,
   edgeMaterial?: THREE.LineBasicMaterial,
 ): THREE.Group {
   const group = new THREE.Group();
   const geometry = new THREE.BoxGeometry(CELL_SIZE - CUBE_INSET, CELL_SIZE - CUBE_INSET, CELL_SIZE - CUBE_INSET);
   for (const [x, y, z] of cells) {
     const [wx, wy, wz] = gridToWorld(x, y, z);
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, materialForCell(z));
     mesh.position.set(wx, wy, wz);
     group.add(mesh);
 
@@ -58,11 +59,18 @@ export function updatePieceMeshes(
   clearGroup(ghostGroup);
   if (!piece) return;
 
-  const currentMaterial = new THREE.MeshStandardMaterial({
-    color: CURRENT_PIECE_COLOR,
-    emissive: 0x333333,
-  });
-  currentGroup.add(buildCubeGroup(getAbsoluteCells(piece), currentMaterial));
+  // 떨어지는 조각도 착지 후 블록/좌측 색상 범례와 같은 배색(colorForDepth)을 쓰도록 맞춘다.
+  // 조각 하나가 여러 z를 걸칠 수 있어(Solid 세트) z별로 재질을 캐시해 셀마다 올바른 색을 적용한다.
+  const currentMaterialCache = new Map<number, THREE.MeshStandardMaterial>();
+  const materialForCurrentZ = (z: number): THREE.MeshStandardMaterial => {
+    let material = currentMaterialCache.get(z);
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({ color: colorForDepth(z), emissive: 0x333333 });
+      currentMaterialCache.set(z, material);
+    }
+    return material;
+  };
+  currentGroup.add(buildCubeGroup(getAbsoluteCells(piece), materialForCurrentZ));
 
   const dropDistance = hardDropDistance(grid, piece);
   const ghostPiece: ActivePiece = {
@@ -70,13 +78,13 @@ export function updatePieceMeshes(
     origin: [piece.origin[0], piece.origin[1], piece.origin[2] - dropDistance],
   };
   const ghostMaterial = new THREE.MeshStandardMaterial({
-    color: CURRENT_PIECE_COLOR,
-    emissive: CURRENT_PIECE_COLOR,
+    color: GHOST_COLOR,
+    emissive: GHOST_COLOR,
     emissiveIntensity: 0.3,
     transparent: true,
     opacity: GHOST_FILL_OPACITY,
     depthWrite: false,
   });
   const ghostEdgeMaterial = new THREE.LineBasicMaterial({ color: GHOST_EDGE_COLOR });
-  ghostGroup.add(buildCubeGroup(getAbsoluteCells(ghostPiece), ghostMaterial, ghostEdgeMaterial));
+  ghostGroup.add(buildCubeGroup(getAbsoluteCells(ghostPiece), () => ghostMaterial, ghostEdgeMaterial));
 }

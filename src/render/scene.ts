@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WELL_WORLD_DEPTH, WELL_WORLD_HEIGHT } from './coords';
+import { WELL_FLOOR_Y, WELL_WORLD_DEPTH, WELL_WORLD_HEIGHT } from './coords';
 
 export function createScene(): THREE.Scene {
   const scene = new THREE.Scene();
@@ -8,14 +8,16 @@ export function createScene(): THREE.Scene {
 }
 
 /**
- * 우물 위 고정 시점 + 약한 원근 (PRD 3장 깊이 인식 요구사항의 카메라 조건).
- * 근거 없는 초기 제안값이며 튜닝 대상 — 너무 가파르면(거의 수직) 입구 근처 조각이 비스듬하고
- * 과하게 커 보여 오히려 깊이 판단이 어려워지므로, 완만한 부감 각도를 기본값으로 삼는다.
+ * 우물 정중앙 바로 위에서 수직으로 내려다보는 탑뷰 (PRD 3장 깊이 인식 요구사항의 카메라 조건).
+ * 사용자 요청으로 기존 "완만한 부감 각도"에서 순수 탑뷰로 변경 — 참고 레퍼런스 디자인 이미지와 일치시킨다.
+ * 카메라가 진짜 수직으로 내려다보면 Three.js의 lookAt이 up 벡터를 기준으로 롤(roll)을
+ * 정하지 못해 화면이 회전해버릴 수 있어, up을 명시적으로 지정한다.
  */
 export function createCamera(aspect: number): THREE.PerspectiveCamera {
   const camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 100);
-  camera.position.set(0, WELL_WORLD_HEIGHT * 0.95, WELL_WORLD_DEPTH * 1.7);
-  camera.lookAt(0, WELL_WORLD_HEIGHT * 0.3, 0);
+  camera.position.set(0, WELL_FLOOR_Y + WELL_WORLD_HEIGHT * 1.8, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, WELL_FLOOR_Y, 0);
   return camera;
 }
 

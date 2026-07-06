@@ -24,6 +24,7 @@ export interface GameState {
   readonly score: number;
   readonly level: number;
   readonly linesCleared: number;
+  readonly piecesPlaced: number;
   readonly dropAccumulatorMs: number;
   readonly lockDelayAccumulatorMs: number;
   readonly rngState: number;
@@ -68,6 +69,7 @@ export function createInitialState(pieceSet: PieceSet, seed: number): GameState 
     score: 0,
     level: 1,
     linesCleared: 0,
+    piecesPlaced: 0,
     dropAccumulatorMs: 0,
     lockDelayAccumulatorMs: 0,
     rngState: nextState,
@@ -101,6 +103,7 @@ function lockAndAdvance(state: GameState, piece: ActivePiece, dropDistance: numb
     score: state.score + layerScore + dropScore,
     linesCleared,
     level,
+    piecesPlaced: state.piecesPlaced + 1,
     dropAccumulatorMs: 0,
     lockDelayAccumulatorMs: 0,
   });

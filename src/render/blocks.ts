@@ -11,11 +11,17 @@ export interface BlockLayers {
   readonly meshesByZ: readonly THREE.InstancedMesh[];
 }
 
-/** z(깊이)에 따른 색상 그라데이션 — 깊이 인식 필수 항목 ② (PRD 3장). 근거 없는 자체 배색, 튜닝 대상. */
-function colorForDepth(z: number): THREE.Color {
+/**
+ * z(깊이)에 따른 색상 그라데이션 — 깊이 인식 필수 항목 ② (PRD 3장). 근거 없는 자체 배색, 튜닝 대상.
+ * ui 레이어(사이드바 색상 범례, 현재 조각, NEXT 미리보기)에서도 모두 이 함수 하나만 재사용해
+ * "떨어지는 블록/범례/미리보기가 항상 같은 배색"을 보장한다 — 색을 바꿀 땐 이 함수만 고치면 된다.
+ * 인접 층끼리 잘 구분되도록 색상환을 넓게(약 300도) 쓰고 채도를 높였다 (이전: 180도, 채도 0.55).
+ * 위(입구, z 큰 쪽)는 난색 계열 -> 아래(바닥, z=0)는 한색 계열.
+ */
+export function colorForDepth(z: number): THREE.Color {
   const t = WELL_H <= 1 ? 0 : z / (WELL_H - 1);
-  const hue = 0.58 - t * 0.5; // 위(입구)는 청색 계열 -> 아래(바닥)는 난색 계열
-  return new THREE.Color().setHSL(hue, 0.55, 0.5);
+  const hue = 0.86 - t * 0.83;
+  return new THREE.Color().setHSL(hue, 0.75, 0.5);
 }
 
 /**

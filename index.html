@@ -4,36 +4,113 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Blockout3D</title>
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <style>
+      :root {
+        --bg-app: #0b0f14;
+        --bg-sidebar: #1a2130;
+        --text-primary: #e5e9f0;
+        --text-label: #8b93a7;
+        --accent: #f4c542;
+        --border: #2e3648;
+      }
       html, body {
         margin: 0;
         height: 100%;
-        background: #0b0f14;
-        color: #e5e9f0;
+        background: var(--bg-app);
+        color: var(--text-primary);
         font-family: system-ui, sans-serif;
+        /* 모바일 스크롤/더블탭 줌 차단 (claude.md 4단계 항목) */
+        touch-action: none;
+        overscroll-behavior: none;
       }
       #app {
-        position: relative;
         width: 100%;
         height: 100vh;
         overflow: hidden;
+      }
+      #layout {
+        display: flex;
+        width: 100%;
+        height: 100%;
+      }
+      .sidebar {
+        width: 190px;
+        flex: 0 0 auto;
+        background: var(--bg-sidebar);
+        padding: 20px 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        overflow: hidden;
+      }
+      .stat-label {
+        font-size: 12px;
+        letter-spacing: 0.05em;
+        color: var(--text-label);
+        margin-bottom: 4px;
+      }
+      .stat-value {
+        font-size: 22px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat-value.accent { color: var(--accent); }
+      #color-legend {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+      }
+      #color-legend .color-bar {
+        width: 10%;
+        height: 12px;
+        border-radius: 2px;
+      }
+      #sidebar-left {
+        text-align: right;
+      }
+
+      #well-panel {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
       }
       #render-canvas {
         display: block;
         width: 100%;
         height: 100%;
+        touch-action: none;
       }
-      #hud {
+      #next-canvas {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        display: block;
+      }
+      #rotate-buttons {
         position: absolute;
-        top: 12px;
-        left: 12px;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 14px;
+      }
+      #rotate-buttons button {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        border: 1px solid var(--border);
         background: rgba(10, 14, 20, 0.75);
-        padding: 10px 14px;
-        border-radius: 6px;
-        font-size: 14px;
-        line-height: 1.6;
-        white-space: pre;
-        pointer-events: none;
+        color: var(--text-primary);
+        font-size: 16px;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
       }
       #controls-help {
         position: absolute;
@@ -43,7 +120,7 @@
         padding: 8px 12px;
         border-radius: 6px;
         font-size: 12px;
-        color: #a0aec0;
+        color: var(--text-label);
         line-height: 1.6;
         white-space: pre;
         pointer-events: none;
@@ -63,16 +140,171 @@
       #overlay.visible { display: flex; }
       #overlay .sub {
         font-size: 14px;
-        color: #a0aec0;
+        color: var(--text-label);
+        line-height: 1.8;
+      }
+      #clear-flash {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #clear-flash.flash {
+        animation: clear-flash-anim 400ms ease-out;
+      }
+      @keyframes clear-flash-anim {
+        0% { opacity: 0.55; }
+        100% { opacity: 0; }
+      }
+      #title-screen {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 20px;
+        background: var(--bg-app);
+        z-index: 10;
+      }
+      #title-screen.hidden { display: none; }
+      #title-screen h1 {
+        margin: 0;
+        font-size: 40px;
+        letter-spacing: 0.08em;
+      }
+      #mode-select {
+        display: flex;
+        gap: 10px;
+      }
+      #mode-select button {
+        padding: 10px 20px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text-label);
+        font-size: 14px;
+        letter-spacing: 0.05em;
+      }
+      #mode-select button.selected {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: rgba(244, 197, 66, 0.12);
+      }
+      #title-high-score {
+        color: var(--text-label);
+        font-size: 14px;
+      }
+      #title-high-score .stat-value {
+        color: var(--accent);
+        font-size: 18px;
+      }
+      #start-button {
+        padding: 12px 36px;
+        font-size: 16px;
+        letter-spacing: 0.05em;
+        border-radius: 6px;
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #1a1400;
+        font-weight: 600;
+      }
+      /* 세로 화면(모바일 세로 모드): 사이드바/버튼 축소 */
+      @media (orientation: portrait) and (max-width: 700px) {
+        .sidebar { width: 110px; padding: 12px 10px; gap: 14px; }
+        .stat-label { font-size: 10px; }
+        .stat-value { font-size: 15px; }
+        #rotate-buttons button { width: 52px; height: 52px; font-size: 14px; }
+        #controls-help { font-size: 10px; }
+      }
+      /*
+        회전 잠금 대체 수단: screen.orientation.lock()은 설치된(standalone) PWA의
+        전체화면 컨텍스트에서만 동작하고 일반 브라우저 탭에서는 대부분 거부된다.
+        모든 환경에서 확실히 동작하는 대체 수단으로, 폰 가로 모드(짧은 높이)일 때
+        CSS만으로 화면을 덮는 회전 안내를 띄운다 (6단계 "회전 잠금/가로 모드 처리").
+      */
+      #rotate-prompt {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        background: var(--bg-app);
+        color: var(--text-primary);
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 18px;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      @media (orientation: landscape) and (max-height: 500px) {
+        #rotate-prompt { display: flex; }
       }
     </style>
   </head>
   <body>
     <div id="app">
-      <canvas id="render-canvas"></canvas>
-      <div id="hud"></div>
-      <div id="controls-help">방향키: 이동 / Q,W,E: X,Y,Z축 회전 (A,S,D: 역방향) / Space: 하드 드롭 / Shift: 소프트 드롭 / P: 일시정지</div>
-      <div id="overlay"></div>
+      <div id="layout">
+        <aside class="sidebar" id="sidebar-left">
+          <div class="stat-block">
+            <div class="stat-label">LEVEL:</div>
+            <div id="stat-level" class="stat-value accent">1</div>
+          </div>
+          <div class="stat-block" id="color-legend"></div>
+          <div class="stat-block">
+            <div class="stat-label">BLOCK PLAYED:</div>
+            <div id="stat-blocks" class="stat-value">0</div>
+          </div>
+          <div class="stat-block">
+            <div class="stat-label">LINE DESTROYED:</div>
+            <div id="stat-lines" class="stat-value">0</div>
+          </div>
+        </aside>
+
+        <div id="well-panel">
+          <canvas id="render-canvas"></canvas>
+          <div id="controls-help">방향키: 이동 / Q,W,E: X,Y,Z축 회전 (A,S,D: 역방향) / Space: 하드 드롭 / Shift: 소프트 드롭 / P: 일시정지</div>
+          <div id="rotate-buttons">
+            <button type="button" data-axis="X">X</button>
+            <button type="button" data-axis="Y">Y</button>
+            <button type="button" data-axis="Z">Z</button>
+          </div>
+          <div id="clear-flash"></div>
+          <div id="overlay"></div>
+        </div>
+
+        <aside class="sidebar" id="sidebar-right">
+          <div class="stat-block" id="next-panel">
+            <div class="stat-label">NEXT:</div>
+            <canvas id="next-canvas"></canvas>
+          </div>
+          <div class="stat-block">
+            <div class="stat-label">TIME:</div>
+            <div id="stat-time" class="stat-value">00:00</div>
+          </div>
+          <div class="stat-block">
+            <div class="stat-label">SCORE:</div>
+            <div id="stat-score" class="stat-value accent">0</div>
+          </div>
+          <div class="stat-block">
+            <div class="stat-label">HIGH SCORE:</div>
+            <div id="stat-high-score" class="stat-value">0</div>
+          </div>
+        </aside>
+      </div>
+
+      <div id="title-screen">
+        <h1>BLOCKOUT3D</h1>
+        <div id="mode-select">
+          <button type="button" data-piece-set="FLAT" class="selected">FLAT</button>
+          <button type="button" data-piece-set="SOLID">SOLID</button>
+        </div>
+        <div id="title-high-score">HIGH SCORE: <span id="title-high-score-value" class="stat-value">0</span></div>
+        <button type="button" id="start-button">시작</button>
+      </div>
+
+      <div id="rotate-prompt">폰을 세로로 돌려주세요</div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

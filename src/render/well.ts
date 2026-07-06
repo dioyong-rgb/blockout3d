@@ -27,6 +27,7 @@ export function createWell(): THREE.Group {
 
   group.add(createVerticalEdgeLines(halfW, halfD, height));
   group.add(createLayerGridLines(halfW, halfD));
+  group.add(createColumnGridLines(halfW, halfD, height));
 
   return group;
 }
@@ -46,6 +47,33 @@ function createVerticalEdgeLines(halfW: number, halfD: number, height: number): 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   const material = new THREE.LineBasicMaterial({ color: EDGE_LINE_COLOR });
+  return new THREE.LineSegments(geometry, material);
+}
+
+/**
+ * 벽의 세로(칸 경계) 그리드선 — 기존 가로(층) 눈금선만으로는 참고 디자인처럼 빽빽한
+ * 격자로 보이지 않아, 각 벽면을 칸 수만큼 세로로도 분할하는 선을 추가한다.
+ */
+function createColumnGridLines(halfW: number, halfD: number, height: number): THREE.LineSegments {
+  const topY = WELL_FLOOR_Y + height;
+  const points: number[] = [];
+
+  // 앞/뒤 벽(z = ±halfD): x축 칸 경계마다 세로선
+  for (let i = 0; i <= WELL_W; i++) {
+    const x = -halfW + i * CELL_SIZE;
+    points.push(x, WELL_FLOOR_Y, -halfD, x, topY, -halfD);
+    points.push(x, WELL_FLOOR_Y, halfD, x, topY, halfD);
+  }
+  // 좌/우 벽(x = ±halfW): y축(game) 칸 경계마다 세로선
+  for (let i = 0; i <= WELL_D; i++) {
+    const z = -halfD + i * CELL_SIZE;
+    points.push(-halfW, WELL_FLOOR_Y, z, -halfW, topY, z);
+    points.push(halfW, WELL_FLOOR_Y, z, halfW, topY, z);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  const material = new THREE.LineBasicMaterial({ color: GRID_LINE_COLOR, transparent: true, opacity: 0.6 });
   return new THREE.LineSegments(geometry, material);
 }
 

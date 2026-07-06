@@ -4,6 +4,7 @@ import { createActivePiece } from './piece';
 import {
   clearFullLayers,
   findFullLayers,
+  getAbsoluteCells,
   hardDrop,
   hardDropDistance,
   hasCollision,
@@ -30,13 +31,17 @@ describe('hasCollision / tryMove', () => {
 });
 
 describe('tryRotate', () => {
-  it('벽에 인접한 상태에서 회전이 경계를 벗어나면 취소된다', () => {
+  it('벽에 인접한 상태에서 회전이 경계를 벗어나면 안쪽으로 보정되어 성공한다 (미니 킥, 사용자 요청으로 v1 "킥 없음" 규칙에서 벽 보정만 예외 허용)', () => {
     const grid = new Grid(2, 2, 3);
     // CORNER3: (0,0,0),(1,0,0),(0,1,0) — origin (0,0,0)에서 Z축 회전 시
-    // (0,1,0) -> (-1,0,0)이 되어 x<0으로 우물 밖을 벗어난다.
+    // (0,1,0) -> (-1,0,0)이 되어 x<0으로 우물 밖을 벗어나므로 x+1 보정이 필요하다.
     const piece = createActivePiece('CORNER3', [0, 0, 0]);
     const rotated = tryRotate(grid, piece, 'Z', 1);
-    expect(rotated).toBeNull();
+    expect(rotated).not.toBeNull();
+    expect(rotated?.origin).toEqual([1, 0, 0]);
+    for (const [x, y, z] of getAbsoluteCells(rotated!)) {
+      expect(grid.inBounds(x, y, z)).toBe(true);
+    }
   });
 
   it('충돌이 없으면 회전이 적용된다', () => {
@@ -44,6 +49,15 @@ describe('tryRotate', () => {
     const piece = createActivePiece('CORNER3', [2, 2, 0]);
     const rotated = tryRotate(grid, piece, 'Z', 1);
     expect(rotated).not.toBeNull();
+  });
+
+  it('벽 보정 후에도 기존에 쌓인 블록과 겹치면 회전은 여전히 취소된다 (블록에 대한 킥은 없음)', () => {
+    const grid = new Grid(2, 2, 3);
+    // 보정으로 이동할 자리(1,0,0)를 미리 막아 둔다.
+    grid.set(1, 0, 0, 1);
+    const piece = createActivePiece('CORNER3', [0, 0, 0]);
+    const rotated = tryRotate(grid, piece, 'Z', 1);
+    expect(rotated).toBeNull();
   });
 });
 
